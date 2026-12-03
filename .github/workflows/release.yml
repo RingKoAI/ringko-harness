@@ -257,10 +257,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # A retried run must not fail on packages published by an earlier
+          # attempt: skip any package whose exact version already exists.
+          publish() {
+            local directory="$1"
+            local name version
+            name=$(node -p "require('./$directory/package.json').name")
+            version=$(node -p "require('./$directory/package.json').version")
+            if npm view "$name@$version" version >/dev/null 2>&1; then
+              echo "Skipping $name@$version: already published."
+              return 0
+            fi
+            npm publish "./$directory" --access public --tag "${{ steps.version.outputs.tag }}"
+          }
           for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
-            npm publish "./dist/npm-platforms/$target" --access public --tag "${{ steps.version.outputs.tag }}"
+            publish "dist/npm-platforms/$target"
           done
-          npm publish ./dist/npm-tui --access public --tag "${{ steps.version.outputs.tag }}"
+          publish dist/npm-tui
 
   desktop-windows:
     name: desktop (windows)
