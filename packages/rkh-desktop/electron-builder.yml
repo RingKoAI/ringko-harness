@@ -60,6 +60,9 @@ mac:
 
 linux:
   icon: resources/icons/icon.png
+  # Linux derives the executable name from the package name, and a scoped name
+  # (@ringko-ai/...) sanitizes to characters AppImage rejects.
+  executableName: ringko-desktop
   target:
     - target: AppImage
       arch: [x64]

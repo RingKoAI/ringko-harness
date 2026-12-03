@@ -65,9 +65,12 @@ posix("exits 0 on SIGTERM after a clean shutdown", async () => {
   const { child, ready } = launch();
   try {
     await ready;
-    child.kill("SIGTERM");
+    // Signal the pid directly: Bun's ChildProcess.kill has been observed to
+    // terminate the child without running its SIGTERM handler, while a signal
+    // from the system (systemd, Docker, a supervisor) reaches the handler.
+    process.kill(child.pid!, "SIGTERM");
     expect(await exited(child)).toBe(0);
   } finally {
-    if (child.exitCode === null) child.kill("SIGKILL");
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
   }
 }, 25_000);
