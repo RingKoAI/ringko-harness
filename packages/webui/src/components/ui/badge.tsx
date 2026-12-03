@@ -45,4 +45,5 @@ function Badge({
   )
 }
 
+// oxlint-disable-next-line react/only-export-components -- exporting the variants is the shadcn component contract.
 export { Badge, badgeVariants }

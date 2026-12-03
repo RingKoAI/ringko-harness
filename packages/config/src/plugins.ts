@@ -117,7 +117,7 @@ function readTrusted(options: LoadPluginsOptions): TrustSet {
   else {
     const config: RingkoConfig = options.configPath
       ? loadConfig({ path: options.configPath })
-      : loadConfig({ ...(options.env ? { env: options.env } : {}) });
+      : loadConfig(options.env ? { env: options.env } : {});
     raw = config.plugins?.trusted;
   }
   const trust: TrustSet = { legacy: new Set(), paths: new Map() };

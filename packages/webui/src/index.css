@@ -46,11 +46,23 @@ html,
 body,
 #root {
   height: 100%;
+  background-color: var(--background);
 }
 
 body {
   margin: 0;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Long display equations scroll inside the transcript instead of widening it. */
+.markdown-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
+.markdown-content .katex {
+  font-size: 1.05em;
 }
 
 @theme inline {

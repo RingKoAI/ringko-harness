@@ -1,8 +1,26 @@
 {
   "name": "@ringko-ai/rkh-desktop",
-  "version": "0.0.0",
+  "version": "0.8.8",
   "private": true,
   "type": "module",
   "license": "Apache-2.0",
-  "description": "RingKo Electron desktop host"
+  "description": "RingKo Electron desktop host",
+  "author": "RingKo",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "bun build src/main.ts --target node --format cjs --external electron --outfile dist/main.cjs",
+    "watch": "bun build src/main.ts --target node --format cjs --external electron --outfile dist/main.cjs --watch",
+    "start": "node scripts/run.mjs",
+    "dev": "pnpm build && node scripts/run.mjs",
+    "test": "bun test tests",
+    "dist": "pnpm build && node scripts/prepare-backend.mjs && electron-builder",
+    "prepare:backend": "node scripts/prepare-backend.mjs",
+    "pack:dir": "pnpm build && node scripts/prepare-backend.mjs && electron-builder --dir",
+    "icons": "bun scripts/build-icons.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.0",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0"
+  }
 }

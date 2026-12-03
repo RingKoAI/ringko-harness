@@ -29,11 +29,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [revision, setRevision] = useState(0)
   const refreshSessions = useCallback(() => { fetchSessions().then(setSessions).catch(cause => { if (cause instanceof UnauthorizedError) setUnauthorized(true) }) }, [])
   const refreshInfo = useCallback(() => { fetchInfo().then(value => { setInfo(value); setUnauthorized(false) }).catch(reportError) }, [])
-  const [conversations] = useState<Conversations>(() => new Conversations(streamChat, (error, id) => {
-    if (error === 'Unauthorized') setUnauthorized(true); else if (error) toast.error(error)
-    refreshSessions()
-    if (id && !isPendingSessionId(id)) void fetchSnapshot(id).then(snapshot => conversations.synchronize(snapshot)).catch(reportError)
-  }, steerSession))
+  const [conversations] = useState<Conversations>(() => {
+    const instance = new Conversations(streamChat, (error, id) => {
+      if (error === 'Unauthorized') setUnauthorized(true); else if (error) toast.error(error)
+      refreshSessions()
+      if (id && !isPendingSessionId(id)) void fetchSnapshot(id).then(snapshot => instance.synchronize(snapshot)).catch(reportError)
+    }, steerSession)
+    return instance
+  })
   useEffect(() => conversations.subscribe(() => setRevision(value => value + 1)), [conversations])
   // Delayed disposal tolerates React StrictMode's setup/cleanup/setup probe.
   const disposal = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -167,4 +170,5 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }), [state, info, unauthorized, sessions, sessionId, refreshInfo, refreshSessions, openSession, newChat, send, steer, sendTo, stop, answer, decide, controlJob, sendQueuedNow, steerQueued, steerAllQueued, select, conversations])
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }
+// oxlint-disable-next-line react/only-export-components -- the provider and its hook share one module by design.
 export function useApp(): AppState { const context = useContext(AppContext); if (!context) throw new Error('useApp must be used within an AppProvider'); return context }

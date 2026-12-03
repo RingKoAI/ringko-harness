@@ -39,6 +39,11 @@ export function backendKey(workspace: string, configPath?: string): string {
   return createHash("sha256").update(`${normalized(canonical(workspace))}\0${config}`).digest("hex");
 }
 
+/** Compare two workspace paths after canonicalization (realpath + Windows casing). */
+export function sameWorkspace(left: string, right: string): boolean {
+  return backendKey(left) === backendKey(right);
+}
+
 export function backendRegistrationPath(workspace: string, configPath?: string, env: NodeJS.ProcessEnv = process.env): string {
   return join(ringkoRoot(env), "backends", `${backendKey(workspace, configPath)}.json`);
 }

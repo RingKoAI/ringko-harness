@@ -8,7 +8,7 @@ export function sessionCommand(parsed: ParsedArgs, io: CliIo): number {
   }
   const config = readConfig(parsed, io); if (!config) return 2;
   const cwd = parsed.workspace ?? config.workspace;
-  for (const meta of new SessionStore({ ...(cwd ? { cwd } : {}) }).list()) {
+  for (const meta of new SessionStore(cwd ? { cwd } : {}).list()) {
     io.out(`${meta.id}\t${new Date(meta.header.createdAt).toISOString()}\t${meta.header.cwd ?? ""}`);
   }
   return 0;

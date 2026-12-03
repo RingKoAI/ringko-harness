@@ -40,6 +40,7 @@ export class EventLog {
     const event: RuntimeEvent = { seq: this.nextSeq, topic, time, data };
     this.nextSeq += 1;
     this.events.push(event);
+    // oxlint-disable-next-line unicorn/no-useless-spread -- waking removes the waiter from the set, so it is snapshotted.
     for (const waiter of [...this.waiters]) {
       this.waiters.delete(waiter);
       waiter();
@@ -95,6 +96,7 @@ export class EventLog {
 
   /** Wake every pending long-poll (e.g. on shutdown). */
   wakeAll(): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- waking removes the waiter from the set, so it is snapshotted.
     for (const waiter of [...this.waiters]) {
       this.waiters.delete(waiter);
       waiter();

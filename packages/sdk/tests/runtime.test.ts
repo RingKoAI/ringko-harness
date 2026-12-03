@@ -70,8 +70,14 @@ it("applies ambient instructions, workflow policy, permission and ordered hooks"
   runtime.events.on("run/after", () => { order.push("after"); });
   const managed = runtime.createAgent({ workflow: "restricted", permission: "assist", capabilities: { shell: true } }, {
     task: true,
+    modelId: "fixture-model",
     model: async request => {
       order.push("model");
+      const system = request.messages.filter(message => message.role === "system").map(message => message.content).join("\n\n");
+      expect(system).toContain("You are RingKo, the coding agent for RingKo-Harness.");
+      expect(system).toContain("You are powered by the model fixture-model.");
+      expect(system).toContain("# Environment");
+      expect(system).toContain("Primary working directory:");
       expect(request.messages.some(message => message.content.includes("Project guidance") && message.content.includes("Workflow guidance"))).toBe(true);
       expect(request.tools.some(tool => tool.name === "shell" || tool.name === "task")).toBe(false);
       return { content: "done", toolCalls: [] };
@@ -549,7 +555,8 @@ for (const hook of ["run/before", "run/after"] as const) {
       await expect(managed.agent.run("fail")).rejects.toThrow("fixture run hook");
       const events = session.all().filter(event => event.type.startsWith("run/"));
       expect(events.map(event => event.type)).toEqual(["run/started", "run/failed"]);
-      expect(events[0]?.data).toMatchObject({ runId: (events[1]?.data as { runId: string }).runId });
+      expect(events).toHaveLength(2);
+      expect(events[0]?.data).toMatchObject({ runId: (events[1]!.data as { runId: string }).runId });
       expect(modelCalls).toBe(hook === "run/before" ? 0 : 1);
       rejectHook = false;
       expect((await managed.agent.run("retry")).content).toBe("ok");

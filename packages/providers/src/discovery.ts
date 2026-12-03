@@ -50,6 +50,7 @@ export async function fetchModels(url: string, headers: Record<string, string>, 
       chunks.push(chunk.value);
     }
   } finally { await reader.cancel(); reader.releaseLock(); }
+  // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
   const models = normalizeModels(JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"))).filter(model => model.id.length <= DISCOVERY_LIMITS.id && !/[\u0000-\u001f]/.test(model.id) && (!model.name || model.name.length <= DISCOVERY_LIMITS.name && !/[\u0000-\u001f]/.test(model.name)));
   if (!models.length || models.length > DISCOVERY_LIMITS.models) throw new Error("Model directory has no usable models or exceeds its entry limit.");
   return models;

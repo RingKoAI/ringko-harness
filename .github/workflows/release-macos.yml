@@ -1,0 +1,65 @@
+name: macos
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: macos installer (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            arch: arm64
+            artifact: ringko-darwin-arm64
+          - os: macos-15-intel
+            arch: x64
+            artifact: ringko-darwin-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          check-latest: true
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Each runner packages the CLI built for its own architecture, which is
+      # also the architecture prepare-backend discovers under dist/.
+      - name: Download CLI
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist
+
+      - name: Build desktop bundle
+        run: pnpm --filter @ringko-ai/rkh-desktop build
+
+      - name: Stage the CLI beside the app
+        run: pnpm --filter @ringko-ai/rkh-desktop prepare:backend
+
+      - name: Build installer
+        run: pnpm --filter @ringko-ai/rkh-desktop exec electron-builder --mac --${{ matrix.arch }} --publish never
+        env:
+          # No signing identity is available in CI; produce an unsigned build.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-macos-${{ matrix.arch }}
+          path: packages/rkh-desktop/dist/installers/*
+          if-no-files-found: error

@@ -167,7 +167,7 @@ export class McpManager {
     if (authorizations) this.authorizations = authorizations;
     for (const timer of previous.timers.values()) clearTimeout(timer);
     await previous.initial;
-    await Promise.allSettled([...previous.pending.values()]);
+    await Promise.allSettled(previous.pending.values());
     await closeMcpConnections([...previous.connections.values()]);
     if (!this.closed && previous.initial) await this.start();
   }

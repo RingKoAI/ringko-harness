@@ -114,8 +114,8 @@ export function listWorkflows(env: NodeJS.ProcessEnv = process.env): Workflow[] 
   return [...ids].map((id) => ({
     id,
     builtin: Object.hasOwn(BUILTIN_WORKFLOWS, id),
-    ...(BUILTIN_WORKFLOWS[id] ?? {}),
-    ...(file.workflows?.[id] ?? {}),
+    ...BUILTIN_WORKFLOWS[id],
+    ...file.workflows?.[id],
   }));
 }
 

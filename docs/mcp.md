@@ -167,6 +167,11 @@ assessment says so, and `full` does not ask.
   available without restarting the backend.
 - `GET /api/mcp/connected` returns the current connections and errors without
   starting or reconnecting anything. It is read-only.
+- Closing a stdio server closes its stdin first and gives it 300 ms to exit.
+  If it is still running, the whole process tree is terminated (the POSIX
+  process group, or the enumerated descendants on Windows), so `npx`/`cmd`/
+  `node` grandchildren do not survive. A backend exit hook force-reaps any
+  stdio roots that were not closed explicitly.
 
 Tool text content is joined with newlines. Non-text content is serialized as
 JSON. If the server returns `isError`, the call fails with the returned text.

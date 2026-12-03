@@ -377,8 +377,8 @@ export class Agent {
     calls: readonly ModelToolCall[],
     turn: number,
   ): Promise<{ results: Array<{ output: unknown; failed: boolean } | undefined>; started: boolean[] }> {
-    const results: Array<{ output: unknown; failed: boolean } | undefined> = new Array(calls.length);
-    const started: boolean[] = new Array(calls.length).fill(false);
+    const results: Array<{ output: unknown; failed: boolean } | undefined> = Array.from({ length: calls.length });
+    const started: boolean[] = Array.from({ length: calls.length }, () => false);
     let index = 0;
     while (index < calls.length) {
       // Cancellation stops new work; calls already running are awaited so their

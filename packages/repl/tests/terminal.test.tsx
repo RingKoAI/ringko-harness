@@ -260,7 +260,7 @@ describe("terminal component interactions", () => {
       expect(io.read().slice(beforeNewSession)).toContain("What would you like to work on?");
       io.input.write("third"); await settle(); io.input.write("\r"); await settle();
       await waitForRender(() => captured.length === 3, "third request");
-      expect(captured[2].map(message => message.content)).toEqual(["third"]);
+      expect(captured[2].filter(message => message.role === "user").map(message => message.content)).toEqual(["third"]);
     } finally {
       app.unmount(); io.input.destroy(); io.output.destroy();
       if (previousHome === undefined) delete process.env.RINGKO_HOME; else process.env.RINGKO_HOME = previousHome;

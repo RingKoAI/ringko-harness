@@ -41,6 +41,7 @@ export function DirectoryBrowser({ open, onOpen, onClose }: DirectoryBrowserProp
 
   useEffect(() => {
     if (!open) return
+    // oxlint-disable-next-line react/set-state-in-effect -- opening is a one-shot event that resets this dialog's transient state, not a render-sync loop.
     setEditing(false)
     setShowHidden(false)
     setFolder(null)

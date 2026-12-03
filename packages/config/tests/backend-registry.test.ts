@@ -8,6 +8,7 @@ import {
   claimBackendRegistration,
   readBackendRegistration,
   removeBackendRegistration,
+  sameWorkspace,
   writeBackendRegistration,
 } from "../src/backend-registry.ts";
 
@@ -80,4 +81,20 @@ it("refuses to write an invalid registration", () => {
     }
     expect(readBackendRegistration(workspace, undefined, env)).toBeUndefined();
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+it("sameWorkspace ignores separators and Windows casing", () => {
+  const root = mkdtempSync(join(tmpdir(), "ringko-same-ws-"));
+  try {
+    const workspace = join(root, "project");
+    mkdirSync(workspace, { recursive: true });
+    const other = join(root, "other");
+    mkdirSync(other, { recursive: true });
+
+    expect(sameWorkspace(workspace, workspace)).toBe(true);
+    expect(sameWorkspace(workspace + "/", workspace)).toBe(true);
+    expect(sameWorkspace(workspace.toUpperCase(), workspace)).toBe(process.platform === "win32");
+    expect(sameWorkspace(other, workspace)).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });

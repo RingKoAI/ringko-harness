@@ -18,9 +18,14 @@
 
 <p align="center">English | <a href="README.zh-CN.md">简体中文</a></p>
 
-RingKo is an Agent Harness. It runs a model against a workspace through a gated
-tool registry and an append-only session log. It ships with a terminal UI and a
-browser UI; both use the same local server.
+RingKo is an Agent Harness. It modifies workspace files and runs commands through
+constrained tools, and appends session context to an event log, giving traceable,
+auditable sessions and strong context management. The terminal UI and browser UI are
+front ends that share one local backend service, so you can view the currently synced
+context state across different terminals and devices.
+
+> Desktop app: coming later, possibly mutually exclusive with the npm package —
+pick one.
 
 ## Run
 
@@ -171,6 +176,14 @@ endpoints use the same file:
 { "provider": { "name": "openai", "model": "gpt-6.1-sol" } }
 ```
 
+### Third-party services
+
+Provider presets configure public APIs; they are not endorsements. Community
+relay services — including **rinko.ai** — are independent third parties:
+rinko.ai is not a RingKo product, is not operated by or affiliated with this
+project, and any account, billing, or data handling there is between you and
+its operator.
+
 Thinking levels map to Anthropic `thinking`/`effort`, Google `thinkingConfig`,
 OpenAI `reasoningEffort`, and the matching provider-options key for compatible
 endpoints. Explicit `contextWindow`, `maxInputTokens` and `maxOutputTokens`
@@ -192,8 +205,13 @@ on every run. A version tag matching `packages/tui/package.json` publishes
 
 ```sh
 pnpm test          # every workspace package
+pnpm lint          # oxlint across the workspace
+pnpm typecheck     # tsc for every package
 pnpm build         # code + tui + webui
 ```
+
+The lint baseline is recorded as warnings only (no errors); new code must not add
+errors and should not add warnings.
 
 The npm package bundles the CLI, built-in providers and the WebUI. Its browser
 terminal uses `node-pty`. See [unreleased changes](CHANGELOG/unreleased.md).

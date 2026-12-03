@@ -19,21 +19,31 @@ export function SkillsPage() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
-  const load = useCallback(async (): Promise<void> => {
-    setLoading(true)
-    setLoadError(null)
+  const fetchData = useCallback(async (): Promise<{ skills?: SkillEntry[]; error?: string }> => {
     try {
-      setSkills(await fetchSkills())
+      return { skills: await fetchSkills() }
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : String(cause)
-      setLoadError(message)
-      toast.error(message)
-    } finally {
-      setLoading(false)
+      return { error: cause instanceof Error ? cause.message : String(cause) }
     }
   }, [])
 
-  useEffect(() => { void load() }, [load])
+  const load = useCallback(async (): Promise<void> => {
+    setLoading(true)
+    setLoadError(null)
+    await fetchData()
+  }, [fetchData])
+
+  useEffect(() => {
+    let active = true
+    void fetchData().then((result) => {
+      if (!active) return
+      setSkills(result.skills ?? [])
+      setLoadError(result.error ?? null)
+      setLoading(false)
+      if (result.error) toast.error(result.error)
+    })
+    return () => { active = false }
+  }, [fetchData])
 
   async function create(): Promise<void> {
     const value = name.trim()

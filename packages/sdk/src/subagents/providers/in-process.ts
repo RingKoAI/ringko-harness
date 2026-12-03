@@ -151,7 +151,7 @@ export class InProcessProvider implements SubagentProvider {
       provider: this.name,
       description: input.description,
       mode: input.mode,
-      ...(input.model ? { modelId: input.model } : { ...(context.modelId ? { modelId: context.modelId } : {}) }),
+      ...(input.model ? { modelId: input.model } : context.modelId ? { modelId: context.modelId } : {}),
       model,
       cwd: input.cwd,
       parentCallId: null,

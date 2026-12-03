@@ -4,8 +4,8 @@
 //
 // Bun does not create the output directory (notably on Windows), so this
 // wrapper also embeds the matching prebuilt Node-API file module.
-import { cpSync, existsSync, mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { cpSync, existsSync, mkdirSync, rmSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
 import { buildNative, nativeTarget } from "../../tools/scripts/build-native.mjs";
 
 const packageRoot = resolve(import.meta.dir, "..");
@@ -24,10 +24,21 @@ if (!existsSync(resolve(webui, "index.html"))) {
   process.exit(2);
 }
 // A relocatable sidecar keeps standalone TUI and browser clients on the same service.
-cpSync(webui, resolve(dirname(outfile), "webui"), { recursive: true });
+// Clear the destination first: every WebUI build emits new hashed asset names, and
+// copying over the previous tree would accumulate dead chunks (and stale JS) in
+// every standalone binary package that is staged from this directory.
+const webuiTarget = resolve(dirname(outfile), "webui");
+rmSync(webuiTarget, { recursive: true, force: true });
+cpSync(webui, webuiTarget, { recursive: true });
 
 const native = buildNative(nativeTarget(target));
-cpSync(native.directory, resolve(dirname(outfile), "native", native.target), { recursive: true });
+const nativeTargetDirectory = resolve(dirname(outfile), "native", native.target);
+rmSync(nativeTargetDirectory, { recursive: true, force: true });
+mkdirSync(nativeTargetDirectory, { recursive: true });
+// Stage only the module the manifest points at: the build cache also keeps
+// modules from earlier fingerprints, and packaging must not ship those.
+cpSync(resolve(native.directory, "binding.json"), resolve(nativeTargetDirectory, "binding.json"));
+cpSync(native.path, resolve(nativeTargetDirectory, basename(native.path)));
 const result = await Bun.build({
   entrypoints: [resolve(packageRoot, "src/main.ts")], target: "bun",
   compile: { outfile, ...(target ? { target } : {}) },

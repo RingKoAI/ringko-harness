@@ -19,6 +19,7 @@ async function display(todos: readonly TodoItem[], columns = 80): Promise<string
   try {
     await new Promise(resolve => setTimeout(resolve, 40));
     // Ink emits cursor/colour control sequences; inspect only the displayed text.
+    // oxlint-disable-next-line no-control-regex -- the escape sequence is exactly what the test strips.
     return captured.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
   } finally {
     app.unmount(); input.destroy(); output.destroy();

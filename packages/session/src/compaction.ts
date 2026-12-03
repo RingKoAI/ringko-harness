@@ -32,7 +32,7 @@ export function compactionSummaryContent(summary: string): string {
  * assistant turn that owns the run.
  */
 export function safeHistoryCut(messages: readonly ChatMessage[], desired: number): number {
-  const balance = new Array<number>(messages.length + 1).fill(0);
+  const balance = Array.from({ length: messages.length + 1 }, () => 0);
   for (let index = 0; index < messages.length; index += 1) {
     balance[index + 1] = balance[index]! + openToolCalls(messages[index]!);
   }
@@ -64,7 +64,7 @@ export function selectCompactionTail(
   if (nodes.length === 0) return undefined;
   const head = nodes[0]!;
   const first = head.message.role === "system" && head.summary !== true ? 1 : 0;
-  const balance = new Array<number>(nodes.length + 1).fill(0);
+  const balance = Array.from({ length: nodes.length + 1 }, () => 0);
   for (let index = 0; index < nodes.length; index += 1) {
     const next = balance[index]! + openToolCalls(nodes[index]!.message);
     if (next < 0) return undefined;

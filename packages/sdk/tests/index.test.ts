@@ -141,7 +141,7 @@ describe("RingKo SDK facade", () => {
       const events = store.open(session.id, "read").all();
       const assistants = events.filter(event => event.type === "assistant/message");
       expect(assistants.map(event => (event.data as { content: string }).content)).toEqual(["partial answer"]);
-      expect((assistants[0]?.data as { toolCalls?: unknown }).toolCalls).toBeUndefined();
+      expect((assistants[0]?.data as { toolCalls?: unknown } | undefined)?.toolCalls).toBeUndefined();
       expect(events.filter(event => event.type.startsWith("run/")).map(event => event.type)).toEqual(["run/started", "run/cancelled"]);
       expect(toChatMessages(events).filter(message => message.role === "assistant").map(message => message.content)).toEqual(["partial answer"]);
     } finally { rmSync(root, { recursive: true, force: true }); }

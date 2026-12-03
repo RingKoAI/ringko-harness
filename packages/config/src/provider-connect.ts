@@ -150,10 +150,12 @@ export function validateProviderConnectionCredentials(provider: ProviderDefiniti
 
 /** Validate operator input before discovery, credential writes or configuration changes. */
 export function parseProviderConnection(value: unknown): ProviderConnectionInput {
+  // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
   if (!isRecord(value) || typeof value.name !== "string" || !value.name.trim() || value.name.length > PROVIDER_CONNECT_LIMITS.name || /[\\/\u0000-\u001f]/.test(value.name) || ["__proto__", "prototype", "constructor"].includes(value.name.trim())) throw new ProviderConnectionError("Enter a valid provider name without slashes (up to 128 characters).");
   if (typeof value.type !== "string" || !API_TYPES.has(value.type)) throw new ProviderConnectionError("Select an API-key provider preset; use /login for OAuth.");
   const result: ProviderConnectionInput = { name: value.name.trim(), type: value.type };
   if (value.baseURL !== undefined && value.baseURL !== "") {
+    // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
     if (typeof value.baseURL !== "string" || value.baseURL.length > PROVIDER_CONNECT_LIMITS.url || /[\u0000-\u001f\u007f]/.test(value.baseURL)) throw new ProviderConnectionError("Enter a valid HTTP(S) base URL.");
     let url: URL;
     try { url = new URL(value.baseURL); } catch { throw new ProviderConnectionError("Enter a valid HTTP(S) base URL."); }
@@ -175,6 +177,7 @@ export function parseProviderConnection(value: unknown): ProviderConnectionInput
     result.apiKey = parsedKeys.join(",");
   }
   if (value.modelIds !== undefined) {
+    // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
     if (!Array.isArray(value.modelIds) || value.modelIds.length > PROVIDER_CONNECT_LIMITS.models || value.modelIds.some(id => typeof id !== "string" || !id.trim() || id.length > PROVIDER_CONNECT_LIMITS.model || /[\u0000-\u001f]/.test(id))) throw new ProviderConnectionError("Enter valid model IDs (up to 500 models).");
     result.modelIds = [...new Set(value.modelIds.map(id => (id as string).trim()))];
   }

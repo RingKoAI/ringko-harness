@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
-import { setPermissionPreset, type AccessMode, type PermissionPreset } from '@/api'
+import { setPermissionPreset, type PermissionPreset } from '@/api'
 import { Button } from '@/components/ui/button'
 import {
   AlertDialog,
@@ -27,11 +27,6 @@ const MODES: { value: PermissionPreset; label: MessageKey; description: MessageK
   { value: 'default', label: 'access.default', description: 'access.default.desc' },
   { value: 'full-access', label: 'access.full', description: 'access.full.desc' },
 ]
-
-/** Switching into full access is a security boundary and needs a second confirmation. */
-export function requiresFullAccessConfirmation(current: AccessMode, next: AccessMode): boolean {
-  return next === 'full' && current !== 'full'
-}
 
 export function AccessPicker() {
   const { t } = useI18n()

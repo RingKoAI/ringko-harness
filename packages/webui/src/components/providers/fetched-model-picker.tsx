@@ -1,4 +1,4 @@
-import { Check } from 'lucide-react'
+import { Check, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { DiscoveredProviderModel } from '@/api'
 import { Badge } from '@/components/ui/badge'
@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { useI18n } from '@/i18n'
 
@@ -20,6 +21,9 @@ import { useI18n } from '@/i18n'
  * unselected; this keeps the common case one click away.
  */
 const PRESELECT_LIMIT = 6
+
+/** Past this many candidates the picker grows a filter field. */
+const SEARCH_THRESHOLD = 12
 
 /**
  * Floating picker over the models an endpoint just reported. It only adds:
@@ -57,6 +61,15 @@ export function FetchedModelPicker({
     [discovered, existingIds],
   )
 
+  const [query, setQuery] = useState('')
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    if (!needle) return discovered
+    return discovered.filter(item =>
+      item.id.toLowerCase().includes(needle) || (item.name ?? '').toLowerCase().includes(needle),
+    )
+  }, [discovered, query])
+
   function toggleOne(id: string, checked: boolean): void {
     setSelected(prev => {
       const next = new Set(prev)
@@ -89,11 +102,26 @@ export function FetchedModelPicker({
           </DialogTitle>
         </DialogHeader>
 
-        <div className="p-3">
+        <div className="space-y-2 p-3">
+          {discovered.length > SEARCH_THRESHOLD ? (
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                autoFocus
+                onChange={event => setQuery(event.target.value)}
+                placeholder={t('providers.pickerSearch')}
+                aria-label={t('providers.pickerSearch')}
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+          ) : null}
           <div className="overflow-hidden rounded-lg border">
             <ScrollArea className="max-h-[min(55dvh,24rem)] [&_[data-slot=scroll-area-viewport]]:max-h-[min(55dvh,24rem)]">
               <div className="divide-y">
-                {discovered.map(item => {
+                {visible.length === 0 ? (
+                  <p className="px-3 py-6 text-center text-xs text-muted-foreground">{t('providers.pickerNoMatches')}</p>
+                ) : visible.map(item => {
                   const already = existingIds.has(item.id)
                   const isChecked = already || selected.has(item.id)
                   return (

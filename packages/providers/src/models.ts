@@ -4,8 +4,8 @@ import type { DiscoveredModel, DiscoverModelsInput, DiscoverModelsOptions } from
 
 export { normalizeModels, MODEL_DISCOVERY_TIMEOUT_MS } from "./discovery.ts";
 export type { DiscoveredModel, DiscoverModelsOptions } from "./discovery.ts";
-export { codexModelsRequest } from "./openai-oauth.ts";
-export { COPILOT_MODELS_URL } from "./github-copilot.ts";
+export { codexModelsRequest } from "./openai/oauth-adapter.ts";
+export { COPILOT_MODELS_URL } from "./github-copilot/adapter.ts";
 
 /** Shared fallback policy; each provider owns its discovery request and credentials. */
 export async function discoverModels(input: DiscoverModelsInput, options: DiscoverModelsOptions = {}): Promise<DiscoveredModel[]> {

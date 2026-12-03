@@ -194,7 +194,10 @@ export class AskManager {
     if (output) pending.resolve(output); else pending.reject(new Error("Question cancelled or expired."));
     if (index === 0 && this.queue[0]) this.publish(this.queue[0]);
   }
-  cancelAll(): void { for (const pending of [...this.queue]) this.finish(pending.id); }
+  cancelAll(): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- finish() removes from the queue, so it is snapshotted.
+    for (const pending of [...this.queue]) this.finish(pending.id);
+  }
 }
 
 /**

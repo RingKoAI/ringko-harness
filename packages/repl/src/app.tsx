@@ -87,8 +87,9 @@ import type { PermissionRule } from "@ringko-ai/sdk/runtime";
 import { terminalColumns, terminalLayout } from "./terminal-layout.ts";
 import { fitTerminalLine } from "./editor.ts";
 import { applyTaskView, restoreTaskViews, type SubagentView } from "./subagent-view.ts";
-import { BackendError, type BackendClient, type RuntimeStatus, type UsageStatistics } from "@ringko-ai/client";
+import { BackendError, type BackendClient, type RuntimeStatus, type SessionUsage, type UsageStatistics } from "@ringko-ai/client";
 import { snapshotItems, snapshotTasks } from "./backend-state.ts";
+import { usageMeter } from "./usage-meter.ts";
 import { StatusUnavailableError, statusSettings, usageStatusEntries, workspaceStatusEntries, validStatusSetting, type StatusConfigInfo, type StatusPageReport, type StatusSettingKey, type StatusTab, type StatsPeriod } from "./status.ts";
 
 export interface ReplProps {
@@ -193,6 +194,10 @@ export function Repl(props: ReplProps) {
   const [modelId, setModelId] = useState<string | undefined>(props.modelId);
   const [title, setTitle] = useState<string | undefined>(undefined);
   const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [sessionMeter, setSessionMeter] = useState<SessionUsage | null>(null);
+  const [contextUsage, setContextUsage] = useState<{ used: number; limit: number } | null>(null);
+  const [contextRevision, setContextRevision] = useState(0);
+  const contextLimitRef = useRef(0);
   const [thinking, setThinking] = useState<string>(props.config.thinking ?? "high");
   const [expandThinking, setExpandThinking] = useState<boolean>(props.config.expandThinking ?? false);
   const [expandTools, setExpandTools] = useState<boolean>(props.config.expandTools ?? false);
@@ -224,6 +229,14 @@ export function Repl(props: ReplProps) {
     print(error instanceof Error ? error.message : String(error));
   }, [print]);
 
+  const refreshLocalMeter = useCallback((): void => {
+    if (backend) return;
+    const agent = ringkoRef.current;
+    if (!agent) return;
+    if (sessionRef.current) setSessionMeter(sessionUsage(sessionRef.current.all()));
+    if (contextLimitRef.current > 0) setContextUsage({ used: agent.tokens(), limit: contextLimitRef.current });
+  }, [backend]);
+
   useEffect(() => {
     if (!backend || !sessionId) return;
     let lastRevision = -1;
@@ -237,6 +250,8 @@ export function Repl(props: ReplProps) {
       setSessionStarted(snapshot.messages.some(message => message.role !== "system") || snapshot.busy);
       setTaskViews(snapshotTasks(snapshot));
       setTodos(snapshot.todos); setJobs(snapshot.jobs); setTitle(snapshot.title ?? undefined);
+      setSessionMeter(snapshot.usage ?? null);
+      setContextRevision(snapshot.messages.length);
       setHistory(snapshot.messages.filter(message => message.role === "user").map(message => message.content).slice(-HISTORY_LIMIT));
       busyRef.current = snapshot.busy || remoteSendingRef.current;
       setRunning(snapshot.busy || remoteSendingRef.current);
@@ -279,9 +294,27 @@ export function Repl(props: ReplProps) {
     return () => subscription.close();
   }, [backend, sessionId, print, reportRemote]);
 
+  // The backend owns the exact transcript + tool-schema estimate; refresh it
+  // only when a message lands (not for every streamed token).
+  useEffect(() => {
+    if (!backend) return;
+    if (!sessionId) { setContextUsage(null); return; }
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void backend.request<{ used: number; limit: number }>(`/api/sessions/${encodeURIComponent(sessionId)}/context`, undefined, "GET", controller.signal)
+        .then(value => {
+          if (!controller.signal.aborted && Number.isFinite(value.used) && value.used >= 0 && Number.isFinite(value.limit) && value.limit > 0) {
+            setContextUsage({ used: value.used, limit: value.limit });
+          }
+        })
+        .catch(() => { /* the meter is optional; keep the last known value */ });
+    }, 120);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [backend, sessionId, contextRevision, modelId]);
+
   const resumeSession = useCallback(
     (id: string): void => {
-      if (backend) { setItems([]); setTaskViews([]); setViewedTaskId(undefined); setScrollOffset(0); setSessionId(id); onSession?.(id); return; }
+      if (backend) { setItems([]); setTaskViews([]); setViewedTaskId(undefined); setScrollOffset(0); setSessionId(id); setContextUsage(null); setSessionMeter(null); onSession?.(id); return; }
       if (sessionRef.current?.id === id) { print("this session is already active."); return; }
       try {
       const store = new SessionStore({ cwd: workspace });
@@ -476,6 +509,8 @@ export function Repl(props: ReplProps) {
     const store = new SessionStore({ cwd: workspace });
     const activate = (session: SessionHandle, history: ChatMessage[], level: string) => {
       historyRef.current = history;
+      setContextUsage(null);
+      setSessionMeter(null);
       setSessionStarted(history.some(message => message.role !== "system"));
       setItems(messagesToItems(history, session.all()));
       setTaskViews(restoreTaskViews(session.all()));
@@ -586,6 +621,9 @@ export function Repl(props: ReplProps) {
         ...(modelId ? { modelId } : {}),
       }, { ask: asker.request, onTodo: setTodos, report: print });
       ringkoRef.current = managed.agent;
+      contextLimitRef.current = limits.contextWindow;
+      if (limits.contextWindow > 0) setContextUsage({ used: managed.agent.tokens(), limit: limits.contextWindow });
+      setSessionMeter(sessionUsage(session.all()));
     }).catch(error => { if (active) print(`Model capacity initialization failed: ${error instanceof Error ? error.message : "Unknown error"}`); });
     initializationRef.current = ready;
     return () => {
@@ -757,9 +795,9 @@ export function Repl(props: ReplProps) {
         .compact(arg.trim() || undefined)
         .then((result) => print(result.compacted ? "compacted context." : "nothing to compact."))
         .catch((error: unknown) => print(`compact failed: ${(error as Error).message}`))
-        .finally(() => { historyRef.current = [...ringko.history]; busyRef.current = false; setSwitching(false); });
+        .finally(() => { historyRef.current = [...ringko.history]; busyRef.current = false; setSwitching(false); refreshLocalMeter(); });
     },
-    [backend, sessionId, reportRemote, print],
+    [backend, sessionId, reportRemote, print, refreshLocalMeter],
   );
 
   const toggleThinking = useCallback(
@@ -903,6 +941,7 @@ export function Repl(props: ReplProps) {
     if (!provider) { if (connection.initial) throw new Error("Provider was removed."); return undefined; }
     const baseURL = provider.baseURL ?? (provider.url ? baseUrlFromChatUrl(provider.url) : undefined);
     if (baseURL) {
+      // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
       if (typeof baseURL !== "string" || baseURL.length > PROVIDER_CONNECT_LIMITS.url || /[\u0000-\u001f\u007f-\u009f]/.test(baseURL)) throw new Error("Invalid stored endpoint.");
       const url = new URL(baseURL);
       if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error("Invalid stored endpoint.");
@@ -1021,7 +1060,7 @@ export function Repl(props: ReplProps) {
     remoteSendingRef.current = true; busyRef.current = true; setRunning(true);
     try {
       if (kind === "shell") {
-        if (!id) { const session = await backend.createSession(); id = session.id; setSessionId(id); onSession?.(id); }
+        if (!id) { const session = await backend.createSession(); id = session.id; setSessionId(id); setContextUsage(null); setSessionMeter(null); onSession?.(id); }
         await backend.request(`/api/sessions/${encodeURIComponent(id)}/shell`, { command: text });
       } else {
         const run = kind === "loop"
@@ -1034,7 +1073,7 @@ export function Repl(props: ReplProps) {
         // Seed the backend with the first prompt; it creates the session and
         // returns its id, so no empty session exists before this message.
         const started = await backend.run({ ...run, ...(id ? { sessionId: id } : {}) });
-        if (!id) { id = started.sessionId; setSessionId(id); onSession?.(id); }
+        if (!id) { id = started.sessionId; setSessionId(id); setContextUsage(null); setSessionMeter(null); onSession?.(id); }
       }
     } catch (error) { reportRemote(error); }
     finally {
@@ -1333,6 +1372,7 @@ export function Repl(props: ReplProps) {
         busyRef.current = false;
         abortRef.current = null;
         setRunning(false);
+        refreshLocalMeter();
       }
     })();
   }
@@ -1419,6 +1459,7 @@ export function Repl(props: ReplProps) {
       busyRef.current = false;
       abortRef.current = null;
       setRunning(false);
+      refreshLocalMeter();
     }
   }
 
@@ -1489,6 +1530,7 @@ export function Repl(props: ReplProps) {
   const layout = terminalLayout(size.rows, modal);
   const selectedTask = taskViews.find(task => task.id === viewedTaskId);
   const visibleItems = selectedTask?.items ?? items;
+  const footerStats = usageMeter(contextUsage, sessionMeter?.outputTokensPerSecond);
   if (statusOpen && !pending && !question?.input && !authBox && !picker && !renameTarget && !connection) return (
     <Box flexDirection="column" width={size.columns} height={layout.height}>
       <StatusDialog load={loadSettingsPage} command={statusCommand} initialTab={statusTab} onConfigChange={changeStatusSetting} session={{ id: sessionId, title, version: props.version, peer: backend ? props.backendUrl ?? "Connected backend" : undefined }} columns={size.columns} height={layout.height}
@@ -1543,6 +1585,7 @@ export function Repl(props: ReplProps) {
         columns={size.columns}
         compact={layout.compact || modal}
         loop={loopStatus}
+        stats={footerStats}
       />
     </Box>
   );

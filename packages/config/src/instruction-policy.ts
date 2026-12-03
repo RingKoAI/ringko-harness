@@ -28,6 +28,7 @@ export const INSTRUCTION_SCAN_CONFIG_LIMITS = Object.freeze({ depth: 64, directo
 /** Directory names match at any depth; slash-separated paths are workspace-relative. */
 export function normalizeInstructionExclude(value: string): string | undefined {
   const path = value.trim().replace(/\\/g, "/");
+  // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
   if (!path || path.length > INSTRUCTION_SCAN_CONFIG_LIMITS.excludeCharacters || /[\u0000-\u001f\u007f-\u009f*?]/.test(path) || isAbsolute(path) || /^[a-z]:/i.test(path)) return undefined;
   const components = path.replace(/\/+$/, "").split("/");
   if (components.some(component => !component || component === "." || component === "..")) return undefined;

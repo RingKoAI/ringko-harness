@@ -1,3 +1,4 @@
+// oxlint-disable-next-line typescript/triple-slash-reference -- loads the ambient .cs/.worker.js module declarations before those imports resolve.
 /// <reference path="./native-source.d.ts" />
 import { createHash, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";

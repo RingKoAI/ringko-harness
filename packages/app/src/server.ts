@@ -37,6 +37,7 @@ import {
 } from "@ringko-ai/tools";
 import {
   backendKey,
+  sameWorkspace,
   claimBackendRegistration,
   createSkill,
   configuredModelIds,
@@ -367,7 +368,7 @@ export function startServer(options: ServerOptions = {}): RingkoServer {
   }
 
   // The main entry owns the runtimes; the server only resolves them by workspace.
-  const runtimeHost = options.runtimeHost ?? new RuntimeSupervisor({ ...(options.configPath ? { configPath: options.configPath } : {}) });
+  const runtimeHost = options.runtimeHost ?? new RuntimeSupervisor(options.configPath ? { configPath: options.configPath } : {});
   function runtimeFor(cwd: string): RuntimeManager {
     return runtimeHost.get(cwd);
   }
@@ -950,6 +951,7 @@ export function startServer(options: ServerOptions = {}): RingkoServer {
         return json({ error: "provider.name is required." }, 400);
       }
       const trimmedName = record.name.trim();
+      // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
       if (trimmedName.length > 128 || /[\\/\u0000-\u001f]/.test(trimmedName) || ["__proto__", "prototype", "constructor"].includes(trimmedName)) {
         return json({ error: `invalid provider name "${trimmedName}".` }, 400);
       }
@@ -1747,7 +1749,7 @@ export function startServer(options: ServerOptions = {}): RingkoServer {
       if (body?.sessionId) {
         if (activeRuns.has(body.sessionId)) return json({ error: "This session already has an active run. Queue the message until it finishes." }, 409);
         const existing = runStore.open(body.sessionId, "read");
-        if (existing.header.cwd && resolve(existing.header.cwd) !== runWorkspace) return json({ error: "Session belongs to a different workspace." }, 409);
+        if (existing.header.cwd && !sameWorkspace(existing.header.cwd, runWorkspace)) return json({ error: "Session belongs to a different workspace." }, 409);
         history = toChatMessages(existing.all());
         session = runStore.open(body.sessionId, "write");
       } else {
@@ -2264,7 +2266,7 @@ export function startServer(options: ServerOptions = {}): RingkoServer {
         const action = slash === -1 ? "" : rest.slice(slash + 1);
         if (!id || id.length > 128 || id.includes("\0") || id.includes("/") || id.includes("\\")) return json({ error: "Invalid session id." }, 400);
           if (workspacePinned()) {
-          try { const existing = store.open(id, "read"); if (existing.header.cwd && resolve(existing.header.cwd) !== workspace) return json({ error: "Session belongs to a different workspace." }, 409); }
+          try { const existing = store.open(id, "read"); if (existing.header.cwd && !sameWorkspace(existing.header.cwd, workspace)) return json({ error: "Session belongs to a different workspace." }, 409); }
           catch { return json({ error: "Unknown session." }, 404); }
         }
         if (action === "snapshot" && request.method === "GET") return handleSnapshot(id);

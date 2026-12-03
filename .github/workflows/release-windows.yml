@@ -1,0 +1,55 @@
+name: windows
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          check-latest: true
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # The release build already compiled the CLI and staged its webui and
+      # native sidecars; the desktop packaging expects them under dist/.
+      - name: Download CLI
+        uses: actions/download-artifact@v8
+        with:
+          name: ringko-windows-x64.exe
+          path: dist
+
+      - name: Build desktop bundle
+        run: pnpm --filter @ringko-ai/rkh-desktop build
+
+      - name: Stage the CLI beside the app
+        run: pnpm --filter @ringko-ai/rkh-desktop prepare:backend
+
+      - name: Build installer
+        run: pnpm --filter @ringko-ai/rkh-desktop exec electron-builder --win --publish never
+        env:
+          # No signing certificate is available in CI; produce an unsigned build.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-windows
+          path: packages/rkh-desktop/dist/installers/*
+          if-no-files-found: error

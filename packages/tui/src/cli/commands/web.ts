@@ -14,18 +14,27 @@ export async function webCommand(parsed: ParsedArgs, io: CliIo, options: { signa
       configPath: parsed.config, url: parsed.server, shared: parsed.shared, port: parsed.port ?? (Number.isInteger(envPort) && envPort > 0 && envPort <= 65_535 ? envPort : undefined) });
     const lease = await attachFrontend(connection.client, "web");
     const stopped = Promise.withResolvers<void>();
-    const shutdown = () => stopped.resolve();
-    process.once("SIGINT", shutdown); process.once("SIGTERM", shutdown);
-    options.signal?.addEventListener("abort", shutdown, { once: true });
+    let signalCode: number | undefined;
+    const stop = (): void => { stopped.resolve(); };
+    const shutdown = (code: number): void => {
+      // A second signal exits even if releasing the frontend lease stalls.
+      if (signalCode !== undefined) process.exit(code);
+      signalCode = code;
+      stopped.resolve();
+    };
+    const onInterrupt = (): void => shutdown(130);
+    const onTerminate = (): void => shutdown(0);
+    process.on("SIGINT", onInterrupt); process.on("SIGTERM", onTerminate);
+    options.signal?.addEventListener("abort", stop, { once: true });
     try {
       io.out(`RingKo WebUI: ${connection.url}`);
       io.out("Connected to the shared backend. Keep this Web frontend running; Ctrl+C closes only this frontend.");
       if (options.signal?.aborted) stopped.resolve();
       const result = await Promise.race([stopped.promise.then(() => undefined), lease.lost]);
       if (result) { io.err(result.message); return 1; }
-      return 0;
+      return signalCode ?? 0;
     } finally {
-      process.off("SIGINT", shutdown); process.off("SIGTERM", shutdown); options.signal?.removeEventListener("abort", shutdown);
+      process.off("SIGINT", onInterrupt); process.off("SIGTERM", onTerminate); options.signal?.removeEventListener("abort", stop);
       await lease.close().catch(error => writeDiagnostic("frontend.web.release", String(error)));
     }
   } catch (error) { io.err(error instanceof Error ? error.message : "Cannot start Web frontend."); return 1; }

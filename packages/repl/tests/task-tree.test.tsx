@@ -18,6 +18,7 @@ async function display(tasks: readonly SubagentView[], selectedId: string | unde
   });
   try {
     await new Promise(resolve => setTimeout(resolve, 40));
+    // oxlint-disable-next-line no-control-regex -- the escape sequence is exactly what the test strips.
     return captured.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
   } finally {
     app.unmount(); input.destroy(); output.destroy();

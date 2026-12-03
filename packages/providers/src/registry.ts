@@ -1,10 +1,10 @@
-import openai from "./openai.ts";
-import openaiOauth from "./openai-oauth.ts";
-import anthropic from "./anthropic.ts";
-import anthropicOauth from "./anthropic-oauth.ts";
+import openai from "./openai/api-key.ts";
+import openaiOauth from "./openai/oauth-adapter.ts";
+import anthropic from "./anthropic/api-key.ts";
+import anthropicOauth from "./anthropic/oauth-adapter.ts";
 import google from "./google.ts";
-import githubCopilot from "./github-copilot.ts";
-import xaiOauth from "./xai-oauth.ts";
+import githubCopilot from "./github-copilot/adapter.ts";
+import xaiOauth from "./xai/adapter.ts";
 import openaiCompatible from "./openai-compatible.ts";
 import opencodeGo from "./opencode-go.ts";
 import type { ProviderAdapter } from "./types.ts";

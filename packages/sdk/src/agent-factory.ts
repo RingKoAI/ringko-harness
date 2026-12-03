@@ -10,6 +10,7 @@ import type { EventBus, EventLog, Scheduler } from "@ringko-ai/runtime";
 import type { Sandbox } from "@ringko-ai/tools";
 import { resolveWorkflow, workflowInstructions } from "@ringko-ai/workflow";
 import { createRingKo, isAccessMode, type RingKo, type RingKoConfig as AgentConfig } from "./index.ts";
+import { runtimeSystemPrompt } from "./runtime-prompt.ts";
 import type { McpManager } from "./mcp-manager.ts";
 import type { PermissionManager } from "./permissions.ts";
 import type { Disposable, RuntimeHost } from "./runtime-contribution.ts";
@@ -79,6 +80,16 @@ export class AgentFactory {
       if (names !== undefined && (!Array.isArray(names) || names.some(name => typeof name !== "string" || !name))) throw new TypeError("Workflow tool policy must contain tool names.");
     }
     const permission = config.permission ?? config.mode;
+    const accessMode = isAccessMode(permission) ? permission : "approval";
+    const activeModelId = workflow.model ?? options.modelId;
+    // Claude Code caches its environment section; keep it stable for the agent's
+    // lifetime instead of changing the prompt (and cache key) on every request.
+    const runtimePrompt = runtimeSystemPrompt({
+      modelId: activeModelId,
+      workspace: this.deps.workspace,
+      permission: accessMode,
+      sandboxMode: this.deps.sandbox.effectiveMode,
+    });
     const controller = new AbortController();
     const permissionSession = options.session?.id ?? crypto.randomUUID();
     let running = false;
@@ -88,6 +99,7 @@ export class AgentFactory {
     const agent = createRingKo({
       ...options, log: this.deps.log, scheduler: this.deps.scheduler,
       resolveInstructions: async () => [
+        runtimePrompt,
         instructionsText(loadInstructions({ cwd: this.deps.workspace, scan: config.instructionScan, warn: message => { writeDiagnostic("instructions.config", message); host.report?.(message); } })),
         workflowInstructions(workflow),
         options.resolveInstructions ? await options.resolveInstructions() : undefined,
@@ -98,7 +110,7 @@ export class AgentFactory {
         workflowModel ??= options.resolveTaskModel(workflow.model!);
         return await (await workflowModel)(request);
       } : options.model,
-      modelId: workflow.model ?? options.modelId,
+      modelId: activeModelId,
       compaction: options.compaction ?? config.compaction,
       ...((options.maxTurns ?? config.maxTurns) !== undefined ? { maxTurns: options.maxTurns ?? config.maxTurns } : {}),
       ...(isAccessMode(permission) ? { accessMode: permission } : {}),

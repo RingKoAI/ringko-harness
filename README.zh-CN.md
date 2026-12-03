@@ -18,8 +18,12 @@
 
 <p align="center"><a href="README.md">English</a> | 简体中文</p>
 
-RingKo 是一套 Agent Harness。它通过受审批门约束的工具注册表操作工作区，并把会话
-写成只追加的事件日志。它提供终端界面和浏览器界面，两者共用同一个本地服务。
+RingKo 是一套 Agent Harness。它通过被约束的工具集修改工作区的文件并执行命令；会话
+上下文统一追加为事件日志，从而得到可回溯、可审核的会话和较为出色的上下文管理。
+终端界面与浏览器界面作为前端，两者共用同一个本地后端服务，使你在不同终端、不同设备
+之间都能查看当前已同步的上下文状态。
+
+> 桌面端：后续推出，可能与 npm 端包互斥，建议二选一。
 
 ## 运行
 
@@ -155,6 +159,12 @@ OpenAI 兼容端点也使用同一份配置：
 { "provider": { "name": "openai", "model": "gpt-6.1-sol" } }
 ```
 
+### 第三方服务
+
+这里的供应商预设只是"可以连接哪些公开 API"，不代表认可。**rinko.ai** 等社区中转站
+属于独立第三方：rinko.ai 不是 RingKo 产品，与本项目没有运营或关联关系；其账号、
+计费与数据处理均由该服务的运营方负责，请自行确认条款后再发送密钥或会话内容。
+
 思考档位映射到 Anthropic 的 `thinking`/`effort`、Google 的 `thinkingConfig`、
 OpenAI 的 `reasoningEffort`，以及兼容端点对应的 provider-options 键。显式
 `contextWindow`、`maxInputTokens` 和 `maxOutputTokens` 覆盖目录值；未匹配模型使用
@@ -173,8 +183,13 @@ OpenAI 的 `reasoningEffort`，以及兼容端点对应的 provider-options 键�
 
 ```sh
 pnpm test          # 全部 workspace 包
+pnpm lint          # oxlint 静态检查
+pnpm typecheck     # 每个包的类型检查
 pnpm build         # code + tui + webui
 ```
+
+lint 基线只包含 warning（没有 error）；新增代码不得引入 error，也应避免新增
+warning。
 
 npm 包内含 CLI、内置供应商与 WebUI。浏览器终端使用 `node-pty`。已发布版本之后的
 变更见[未发布变更](CHANGELOG/unreleased.md)。

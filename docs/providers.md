@@ -24,6 +24,14 @@ Providers and model selection are defined in `~/.ringko/provider.json`:
 provider and its first model are used. `small_model` is optional and is used for
 compaction and session metadata.
 
+## Relay and gateway services
+
+Any type with a `baseURL`, most commonly `openai-compatible`, also covers
+community relay or gateway services. They are not operated by RingKo and are not
+part of this product: for example **rinko.ai** is an independent third-party
+relay, not a RingKo service. Confirm the operator's terms, credential handling
+and billing before sending API keys or session content to any relay.
+
 ## Provider types
 
 | `type` | Transport |

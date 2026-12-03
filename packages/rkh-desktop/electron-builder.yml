@@ -1,0 +1,67 @@
+# Electron packaging for the desktop host. The renderer is the shared WebUI that
+# the spawned backend serves, so the packaged app ships only this bundle.
+appId: ai.ringko.desktop
+productName: RingKo
+copyright: Copyright © RingKo contributors
+
+directories:
+  output: dist/installers
+
+files:
+  - dist/main.cjs
+  - package.json
+
+# The standalone CLI staged by scripts/prepare-backend.mjs. It lands next to
+# app.asar at process.resourcesPath, which the launcher probes before PATH, so
+# an installed app never depends on a separate global install.
+extraResources:
+  - from: build/backend
+    to: .
+  # Window, tray, and installer artwork, resolved next to app.asar.
+  - from: resources/icons
+    to: icons
+
+asar: true
+
+# The desktop bundle has no native dependencies of its own; the backend is a
+# separate process, so Electron's rebuild step must not walk the workspace.
+npmRebuild: false
+
+win:
+  icon: resources/icons/ringko.ico
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: RingKo
+  # Opt-in page in the uninstaller: keep local data by default, delete it only
+  # when the user ticks the box (silent uninstalls always keep data).
+  include: resources/installer.nsh
+  # Each target needs its own name; both produce a .exe and would otherwise
+  # overwrite one another inside one output directory.
+  artifactName: ${productName}-${version}-win-${arch}-setup.${ext}
+
+portable:
+  artifactName: ${productName}-${version}-win-${arch}-portable.${ext}
+
+mac:
+  icon: resources/icons/icon.png
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  category: public.app-category.developer-tools
+  artifactName: ${productName}-${version}-mac-${arch}.${ext}
+
+linux:
+  icon: resources/icons/icon.png
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Development
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}

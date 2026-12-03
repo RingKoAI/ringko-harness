@@ -5,6 +5,16 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>RingKo</title>
+    <script>
+      // Keep the first paint in the theme the host asked for (the IDE passes
+      // ?theme=light|dark); browsers keep the product's dark default.
+      ;(() => {
+        const forced = new URLSearchParams(window.location.search).get('theme')
+        const dark = forced !== 'light'
+        document.documentElement.classList.toggle('dark', dark)
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

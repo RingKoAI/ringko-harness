@@ -22,6 +22,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
 function text(value: unknown, max: number): value is string {
+  // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
   return typeof value === "string" && value.length > 0 && value.length <= max && !/[\u0000-\u001f]/.test(value);
 }
 export function validTokenLimit(value: unknown): value is number {

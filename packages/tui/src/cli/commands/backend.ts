@@ -12,11 +12,19 @@ export async function serveBackendCommand(parsed: ParsedArgs, io: CliIo): Promis
   const server = startServer({ workspace, configPath: parsed.config, port: parsed.port ?? sharedPort(workspace, parsed.config), managed: true, shared: parsed.shared,
     authToken: process.env.RINGKO_WEB_TOKEN?.trim(), version: VERSION, license: LICENSE });
   io.out(`Shared backend: ${server.url}`);
-  const shutdown = () => { void server.stop().catch(error => io.err(String(error))); };
-  process.once("SIGINT", shutdown); process.once("SIGTERM", shutdown);
+  let signalCode: number | undefined;
+  const shutdown = (code: number): void => {
+    // A second signal escalates past the bounded per-stage stop timeouts.
+    if (signalCode !== undefined) { io.err("Forced exit; backend shutdown is still in progress."); process.exit(code); }
+    signalCode = code;
+    void server.stop().catch(error => io.err(String(error)));
+  };
+  const onInterrupt = (): void => shutdown(130);
+  const onTerminate = (): void => shutdown(0);
+  process.on("SIGINT", onInterrupt); process.on("SIGTERM", onTerminate);
   try {
     const result = await server.closed;
     if (result.timedOut || result.errors.length) { io.err(`Backend shutdown: timedOut=${result.timedOut}, errors=${result.errors.length}.`); return 1; }
-    return 0;
-  } finally { process.off("SIGINT", shutdown); process.off("SIGTERM", shutdown); }
+    return signalCode ?? 0;
+  } finally { process.off("SIGINT", onInterrupt); process.off("SIGTERM", onTerminate); }
 }

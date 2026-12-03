@@ -42,9 +42,11 @@ import { toolTurns } from '@/lib/tool-activity'
 import { isPendingSessionId } from '@/lib/conversations'
 import { quickJumpAnchorId, quickJumpPreview, type QuickJumpItem } from '@/lib/quick-jump'
 import { extractDroppedFiles, extractPastedFiles, hasFileTransfer, validateIntakeFiles } from '@/lib/attachment-intake'
+import { appendToDraft, installHostBridge } from '@/lib/host-bridge'
 import { CopyButton } from '@/components/chat/copy-button'
 import { QuickJump } from '@/components/chat/quick-jump'
-import { ToolCallList, TurnToolActivity, ToolResult, toolSummary } from '@/components/chat/tool-activity'
+import { ToolCallList, TurnToolActivity, ToolResult } from '@/components/chat/tool-activity'
+import { toolSummary } from '@/lib/tool-activity'
 import { BrandMark } from '@/components/brand-mark'
 
 const COMMANDS: { name: string; label: MessageKey }[] = [
@@ -236,11 +238,15 @@ export function ChatPage() {
       urls.clear()
     }
   }, [])
-  const [context, setContext] = useState<{ used: number; limit: number } | null>(null)
+  const [contextResult, setContextResult] = useState<{ key: string; value: { used: number; limit: number } } | null>(null)
+  const contextKey = [app.sessionId ?? '', app.messages.length, app.info?.modelId ?? '', app.info?.context.limit ?? ''].join('|')
+  const context = contextResult?.key === contextKey ? contextResult.value : null
   const [view, setView] = useState<'chat' | 'trajectory'>('chat')
   const [taskView, setTaskView] = useState<string | null>(null)
-  const [feedback, setFeedback] = useState<Record<number, 'up' | 'down'>>({})
+  const [feedbackState, setFeedbackState] = useState<{ sessionId: string; value: Record<number, 'up' | 'down'> } | null>(null)
+  const feedback = feedbackState !== null && feedbackState.sessionId === app.sessionId ? feedbackState.value : {}
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const composerRef = useRef<HTMLTextAreaElement | null>(null)
   const empty = app.messages.length === 0 && app.steering.length === 0
   // The scroll area only exists once the transcript is mounted, so the hook is
   // told when that happens instead of probing a ref that is still null.
@@ -254,24 +260,23 @@ export function ChatPage() {
   } = useChatScroll({ active: transcriptMounted, resetKey: app.sessionId ?? null })
 
   // Load the session named by the URL (deep link / refresh).
+  const openSession = app.openSession
   useEffect(() => {
-    if (id && !isPendingSessionId(id)) app.openSession(id)
-  }, [id, app.openSession])
+    if (id && !isPendingSessionId(id)) openSession(id)
+  }, [id, openSession])
 
-  // Load the per-message ratings for the active session.
+  // Load the per-message ratings for the active session. The result is keyed by
+  // session so a switch shows no ratings until the new ones arrive.
   useEffect(() => {
     const current = app.sessionId
-    if (!current || isPendingSessionId(current)) {
-      setFeedback({})
-      return
-    }
+    if (!current || isPendingSessionId(current)) return
     let active = true
     fetchFeedback(current)
       .then((value) => {
-        if (active) setFeedback(value)
+        if (active) setFeedbackState({ sessionId: current, value })
       })
       .catch(() => {
-        if (active) setFeedback({})
+        if (active) setFeedbackState({ sessionId: current, value: {} })
       })
     return () => {
       active = false
@@ -284,24 +289,23 @@ export function ChatPage() {
     else if (!id && app.sessionId && !isPendingSessionId(app.sessionId)) navigate(`/${app.sessionId}`, { replace: true })
   }, [id, app.sessionId, navigate])
 
-  // Refresh on conversation growth or backend-resolved capacity changes.
+  // Refresh on conversation growth or backend-resolved capacity changes. The key
+  // covers every input, so stale values are never shown while a fetch is in flight.
   useEffect(() => {
-    if (!app.sessionId || isPendingSessionId(app.sessionId)) {
-      setContext(null)
-      return
-    }
+    const current = app.sessionId
+    if (!current || isPendingSessionId(current)) return
     let cancelled = false
-    fetchContext(app.sessionId)
+    fetchContext(current)
       .then((usage) => {
-        if (!cancelled) setContext({ used: usage.used, limit: usage.limit })
+        if (!cancelled) setContextResult({ key: contextKey, value: { used: usage.used, limit: usage.limit } })
       })
       .catch(() => {
-        if (!cancelled) setContext(null)
+        if (!cancelled) setContextResult(null)
       })
     return () => {
       cancelled = true
     }
-  }, [app.sessionId, app.messages.length, app.info?.modelId, app.info?.context.limit])
+  }, [contextKey, app.sessionId])
 
   function releaseAttachmentPreview(url: string | undefined): void {
     if (!url) return
@@ -352,12 +356,12 @@ export function ChatPage() {
 
   const busyEnter: BusyEnterMode = app.info?.busyEnter === 'steer' ? 'steer' : 'queue'
 
-  const submit = (modeOverride?: BusyEnterMode): void => {
+  const submit = (modeOverride?: BusyEnterMode, promptOverride?: string): void => {
     if (uploadingCount > 0) {
       toast.error(t('upload.wait'))
       return
     }
-    const rawPrompt = draft.trim()
+    const rawPrompt = (promptOverride ?? draft).trim()
     const prompt = rawPrompt || (attachments.length > 0 ? t('upload.defaultPrompt') : '')
     if (prompt.length === 0) return
     const busy = app.busy
@@ -408,6 +412,36 @@ export function ChatPage() {
     // Busy submissions wait in the same ordered queue as the composer's list.
     if (busy) toast.success(t('queue.added'))
   }
+
+  // The host bridge is installed once; this snapshot keeps its long-lived
+  // listener reading the newest draft and submit closure without touching refs
+  // during render.
+  const hostRef = useRef<{
+    draft: string
+    submit: (mode?: BusyEnterMode, prompt?: string) => void
+    newChat: () => void
+    navigate: (to: string) => void
+    setDraft: (value: string) => void
+  } | null>(null)
+  useEffect(() => {
+    hostRef.current = { draft, submit, newChat: app.newChat, navigate, setDraft }
+  })
+
+  // A host (the JetBrains tool window) inserts text or starts a new chat through
+  // one same-document event; the composer behaves exactly as if the user typed.
+  useEffect(() => installHostBridge((command) => {
+    const latest = hostRef.current
+    if (latest === null) return
+    if (command.command === 'new-session') {
+      latest.newChat()
+      latest.navigate('/')
+      return
+    }
+    const next = appendToDraft(latest.draft, command.text)
+    latest.setDraft(next)
+    if (command.submit) latest.submit(undefined, next)
+    requestAnimationFrame(() => composerRef.current?.focus())
+  }), [])
 
   function toggleUi(patch: { expandThinking?: boolean; expandTools?: boolean }): void {
     setUi(patch)
@@ -466,11 +500,11 @@ export function ChatPage() {
     const current = app.sessionId
     if (!current || isPendingSessionId(current)) return
     const next = feedback[index] === value ? null : value
-    setFeedback((previous) => {
-      const copy = { ...previous }
+    setFeedbackState((previous) => {
+      const copy = { ...(previous?.sessionId === current ? previous.value : {}) }
       if (next) copy[index] = next
       else delete copy[index]
-      return copy
+      return { sessionId: current, value: copy }
     })
     void sendFeedback(current, index, next).catch((cause: unknown) =>
       toast.error(cause instanceof Error ? cause.message : String(cause)),
@@ -703,6 +737,7 @@ export function ChatPage() {
           ) : null}
           <div className="flex min-w-0 items-end gap-2 px-2 py-2">
             <Textarea
+              ref={composerRef}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               onPaste={(event) => {

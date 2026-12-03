@@ -1,3 +1,4 @@
+// oxlint-disable-next-line typescript/triple-slash-reference -- loads the ambient .cs/.worker.js module declarations before those imports resolve.
 /// <reference path="./native-source.d.ts" />
 import { Worker } from "node:worker_threads";
 import { SEARCH_LIMITS } from "./limits.ts";

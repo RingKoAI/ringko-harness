@@ -696,5 +696,6 @@ export {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
+  // oxlint-disable-next-line react/only-export-components -- useSidebar is part of the shadcn sidebar contract.
   useSidebar,
 }

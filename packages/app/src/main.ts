@@ -17,7 +17,7 @@ const workspace = canonicalWorkspace(explicitWorkspace ?? defaultProjectWorkspac
 const configPath = option("--config");
 const shared = args.includes("--shared");
 
-const runtimeHost = new RuntimeSupervisor({ ...(configPath ? { configPath } : {}) });
+const runtimeHost = new RuntimeSupervisor(configPath ? { configPath } : {});
 const server = startServer({
   workspace,
   shared,
@@ -30,18 +30,27 @@ const server = startServer({
 
 process.stdout.write(`RingKo WebUI (${dev ? `dev -> ${devServerUrl}` : "static"}): ${server.url}\n`);
 
+/** Exit code for a user interrupt, matching the shell's 128 + SIGINT convention. */
+const SIGINT_EXIT_CODE = 130;
+
 let shuttingDown = false;
-const shutdown = (): void => {
-  if (shuttingDown) return;
+const shutdown = (signalCode: number): void => {
+  // A second signal escalates: `server.stop()` is bounded per stage, but the
+  // user asked twice and should not have to wait out those timeouts.
+  if (shuttingDown) {
+    process.stderr.write("Forced exit; shutdown is still in progress.\n");
+    process.exit(signalCode);
+  }
   shuttingDown = true;
   void server.stop().then(result => {
     if (result.timedOut) process.stderr.write(`Shutdown timed out; still settling: ${result.pendingRuns.join(", ") || "(runtime resources)"}\n`);
     if (result.errors.length > 0) process.stderr.write(`Shutdown completed with ${result.errors.length} error(s).\n`);
-    process.exit(result.timedOut || result.errors.length > 0 ? 1 : 0);
+    // An unclean shutdown is an error regardless of the triggering signal.
+    process.exit(result.timedOut || result.errors.length > 0 ? 1 : signalCode);
   }).catch(error => {
     process.stderr.write(`Shutdown failed: ${String(error)}\n`);
     process.exit(1);
   });
 };
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => shutdown(SIGINT_EXIT_CODE));
+process.on("SIGTERM", () => shutdown(0));

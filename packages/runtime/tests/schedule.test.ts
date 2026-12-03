@@ -75,7 +75,7 @@ describe("Scheduler", () => {
     await Bun.sleep(250);
     const result = await log.subscribe({ topics: ["time"] });
     expect(result.events.length).toBeGreaterThan(0);
-    expect((result.events[0]?.data as { scheduled?: boolean }).scheduled).toBe(true);
+    expect((result.events[0]?.data as { scheduled?: boolean } | undefined)?.scheduled).toBe(true);
   });
 });
 

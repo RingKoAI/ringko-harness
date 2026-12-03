@@ -3,15 +3,21 @@ import { useEffect, useState } from 'react'
 import { getSingletonHighlighter, type Highlighter } from 'shiki'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
+import { highlightCode } from '@/lib/code-highlight'
+import { normalizeLanguage } from '@/lib/markdown-lang'
 import { cn } from '@/lib/utils'
 
-// Languages loaded once; unknown languages fall back to plain text.
+// Core grammars are bundled; anything else is loaded on demand by Shiki so a
+// long tail of languages (dart, elixir, solidity, …) still highlights.
 const LANGS = [
   'typescript', 'tsx', 'javascript', 'jsx', 'json', 'python', 'ruby', 'go', 'rust',
   'java', 'kotlin', 'c', 'cpp', 'csharp', 'php', 'swift', 'bash', 'shell', 'powershell',
   'markdown', 'yaml', 'toml', 'ini', 'sql', 'html', 'css', 'scss', 'xml', 'diff',
   'dockerfile', 'graphql', 'lua', 'perl', 'r', 'vue', 'svelte', 'zig',
 ]
+
+/** Coalesces rapid updates while a reply streams in. */
+const HIGHLIGHT_DELAY_MS = 30
 
 let highlighterPromise: Promise<Highlighter> | null = null
 function highlighter(): Promise<Highlighter> {
@@ -27,26 +33,23 @@ export function CodeBlock({ code, lang, className }: { code: string; lang?: stri
   const [html, setHtml] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [wrapped, setWrapped] = useState(false)
+  const normalized = normalizeLanguage(lang)
 
   useEffect(() => {
     let cancelled = false
-    const requested = lang && lang.length > 0 ? lang.toLowerCase() : 'text'
-    highlighter()
-      .then((instance) => {
-        const available = instance.getLoadedLanguages()
-        const use = available.includes(requested) ? requested : 'text'
-        const out = instance.codeToHtml(code, {
-          lang: use,
-          themes: { light: 'github-light', dark: 'github-dark' },
-          defaultColor: false,
+    const timer = setTimeout(() => {
+      highlighter()
+        .then((instance) => highlightCode(instance, code, lang))
+        .then((out) => {
+          if (!cancelled) setHtml(out)
         })
-        if (!cancelled) setHtml(out)
-      })
-      .catch(() => {
-        if (!cancelled) setHtml(null)
-      })
+        .catch(() => {
+          if (!cancelled) setHtml(null)
+        })
+    }, HIGHLIGHT_DELAY_MS)
     return () => {
       cancelled = true
+      clearTimeout(timer)
     }
   }, [code, lang])
 
@@ -86,7 +89,7 @@ export function CodeBlock({ code, lang, className }: { code: string; lang?: stri
         />
       ) : (
         <pre className={cn('overflow-x-auto p-3 text-xs', wrapped && 'whitespace-pre-wrap break-words')}>
-          <code>{code}</code>
+          <code data-language={normalized}>{code}</code>
         </pre>
       )}
     </div>

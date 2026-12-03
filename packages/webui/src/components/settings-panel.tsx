@@ -41,7 +41,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 
 function GeneralPage() {
   const { t, locale, setLocale } = useI18n()
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme, forcedTheme } = useTheme()
   const app = useApp()
   const themes: { value: string; label: MessageKey }[] = [
     { value: 'light', label: 'theme.light' },
@@ -63,18 +63,20 @@ function GeneralPage() {
             {app.info?.auth.required ? t('settings.authOn') : t('settings.authOff')}
           </Badge>
         </Row>
-        <Row label={t('theme.toggle')}>
-          <Select value={theme ?? 'system'} onValueChange={setTheme}>
-            <SelectTrigger aria-label={t('theme.toggle')} className="h-9 w-full min-w-32 sm:w-44">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {themes.map((entry) => (
-                <SelectItem key={entry.value} value={entry.value}>{t(entry.label)}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Row>
+        {forcedTheme !== undefined ? null : (
+          <Row label={t('theme.toggle')}>
+            <Select value={theme ?? 'system'} onValueChange={setTheme}>
+              <SelectTrigger aria-label={t('theme.toggle')} className="h-9 w-full min-w-32 sm:w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {themes.map((entry) => (
+                  <SelectItem key={entry.value} value={entry.value}>{t(entry.label)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Row>
+        )}
         <Row label={t('language.toggle')}>
           <Select value={locale} onValueChange={(value) => setLocale(value as Locale)}>
             <SelectTrigger aria-label={t('language.toggle')} className="h-9 w-full min-w-32 sm:w-44">
@@ -126,10 +128,6 @@ function PermissionsPage() {
 
   useEffect(() => {
     let active = true
-    setRules([])
-    setLoadedWorkspace(null)
-    setPending(null)
-    setError(null)
     fetchPermissionRules().then(result => { if (active) { setRules(result.rules); setLoadedWorkspace(result.workspace) } })
       .catch((cause: unknown) => { if (active) setError(cause instanceof Error ? cause.message : String(cause)) })
     return () => { active = false }
@@ -200,6 +198,10 @@ function AboutPage() {
             {site.repo.replace(/^https?:\/\//, '')}
           </a>
         </Row>
+        <Row label={t('settings.thirdParty')}>
+          <span className="font-mono text-xs">rinko.ai</span>
+        </Row>
+        <p className="py-3 text-xs leading-relaxed text-muted-foreground">{t('settings.thirdPartyNote')}</p>
       </CardContent>
     </Card>
   )
@@ -230,7 +232,7 @@ export function SettingsPanel({
     ) : active === 'skills' ? (
       <SkillsPage key={workspace} />
     ) : active === 'permissions' ? (
-      <PermissionsPage />
+      <PermissionsPage key={workspace} />
     ) : active === 'about' ? (
       <AboutPage />
     ) : (

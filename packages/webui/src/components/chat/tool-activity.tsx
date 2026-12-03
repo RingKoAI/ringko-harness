@@ -3,27 +3,11 @@ import type { ReactNode } from 'react'
 import type { ServerMessage, ToolCall } from '@/api'
 import { ToolDiff } from '@/components/tool-diff'
 import { editDiff } from '@/lib/edit-diff'
-import { toolCallTarget, type ToolTurn } from '@/lib/tool-activity'
+import { toolCallTarget, toolSummary, type ToolTurn } from '@/lib/tool-activity'
 import { cn } from '@/lib/utils'
 import type { useI18n } from '@/i18n'
 
 type Translate = ReturnType<typeof useI18n>['t']
-
-/** One-line summary for a tool result; glob/grep collapse to their match count. */
-export function toolSummary(t: Translate, name: string | undefined, content: string): string {
-  if (name === 'glob' || name === 'grep') {
-    try {
-      const parsed = JSON.parse(content) as { matches?: unknown[] }
-      if (Array.isArray(parsed.matches)) {
-        return t(name === 'glob' ? 'message.files' : 'message.matches', { count: parsed.matches.length })
-      }
-    } catch {
-      // Not JSON; fall through to the first line.
-    }
-  }
-  const first = content.split('\n')[0] ?? ''
-  return first.length > 80 ? `${first.slice(0, 80)}…` : first
-}
 
 export function ToolCallList({ calls, results, busy, showDetails, t }: { calls: readonly ToolCall[]; results?: ReadonlyMap<string, ServerMessage>; busy: boolean; showDetails: boolean; t: Translate }) {
   if (calls.length === 0) return null

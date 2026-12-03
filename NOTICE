@@ -3,6 +3,19 @@ Copyright 2025-2026 KaguyaRing (RingKoAI)
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
+Third-party services and trademarks
+
+RingKo Harness is an independent open-source project. Provider presets and
+configuration examples describe third-party APIs; they are not endorsements.
+
+rinko.ai is an independent third-party API relay. It is not operated by,
+affiliated with, or endorsed by the RingKo project or its authors, and it is
+not part of this product. Accounts, credentials, billing, availability,
+privacy and compliance for rinko.ai are solely between you and its operator.
+
+"RingKo" and the RingKo logo identify this project only. No third-party domain,
+relay or service is a RingKo product.
+
 The bundled model metadata snapshot is derived from Models.dev
 (https://models.dev, https://github.com/anomalyco/models.dev).
 

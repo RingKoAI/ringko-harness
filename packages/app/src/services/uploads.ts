@@ -80,7 +80,7 @@ export class UploadManager {
     if (Object.values(this.limits).some(value => !Number.isSafeInteger(value) || value < 1) || this.limits.fileBytes > 64 * 1024 * 1024 || this.limits.timeoutMs > MAX_UPLOAD_TIMEOUT_MS) throw new TypeError("Invalid upload limits.");
   }
   get busy(): boolean { return this.active > 0; }
-  async close(): Promise<void> { this.closing.abort(); await Promise.all([...this.drains]); }
+  async close(): Promise<void> { this.closing.abort(); await Promise.all(this.drains); }
 
   private async usage(root: string): Promise<{ bytes: number; files: number }> {
     let bytes = 0, files = 0;
@@ -171,6 +171,7 @@ export class UploadManager {
       try { await releaseStorage?.(); }
       catch (error) {
         writeDiagnostic("upload.lock.close", String(error));
+        // oxlint-disable-next-line no-unsafe-finally -- the primary outcome is already recorded above; a failed lock release deliberately replaces it, and `failed` selects the message.
         throw new UploadError(failed ? "Upload failed and storage lock cleanup failed; inspect diagnostics." : "Upload committed but storage lock cleanup failed; inspect diagnostics before retrying.", 500);
       } finally { release?.(); this.active--; this.drains.delete(drain); settled(); }
     }

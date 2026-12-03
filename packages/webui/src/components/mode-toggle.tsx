@@ -10,8 +10,10 @@ import {
 import { useI18n } from '@/i18n'
 
 export function ModeToggle() {
-  const { setTheme } = useTheme()
+  const { setTheme, forcedTheme } = useTheme()
   const { t } = useI18n()
+  // An embedding host (the IDE) owns the theme; a local switcher would be dead UI.
+  if (forcedTheme !== undefined) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>

@@ -211,8 +211,7 @@ export function ConnectorsPage() {
   const [globalJson, setGlobalJson] = useState('')
   const [importScope, setImportScope] = useState<'project' | 'global' | null>(null)
 
-  const load = useCallback(() => {
-    setLoading(true)
+  const fetchData = useCallback(() => {
     void Promise.all([
       fetchMcp()
         .then((payload) => {
@@ -232,7 +231,12 @@ export function ConnectorsPage() {
     ]).finally(() => setLoading(false))
   }, [])
 
-  useEffect(load, [load])
+  const load = useCallback(() => {
+    setLoading(true)
+    fetchData()
+  }, [fetchData])
+
+  useEffect(() => { fetchData() }, [fetchData])
 
   function refresh(): void {
     setLoading(true)

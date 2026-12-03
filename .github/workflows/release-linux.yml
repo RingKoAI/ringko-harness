@@ -1,0 +1,50 @@
+name: linux
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: linux installer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          check-latest: true
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Download CLI
+        uses: actions/download-artifact@v8
+        with:
+          name: ringko-linux-x64
+          path: dist
+
+      - name: Build desktop bundle
+        run: pnpm --filter @ringko-ai/rkh-desktop build
+
+      - name: Stage the CLI beside the app
+        run: pnpm --filter @ringko-ai/rkh-desktop prepare:backend
+
+      - name: Build installer
+        run: pnpm --filter @ringko-ai/rkh-desktop exec electron-builder --linux --x64 --publish never
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-linux-x64
+          path: packages/rkh-desktop/dist/installers/*
+          if-no-files-found: error

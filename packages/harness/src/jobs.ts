@@ -46,6 +46,7 @@ export class JobManager {
       job.events.push(event); if (job.events.length > JOB_LIMITS.events) job.events.shift();
       job.snapshot.lastSeq = event.seq;
       this.onEvent?.(structuredClone(event));
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while this loop runs, so the set is snapshotted.
       for (const listener of [...job.listeners]) listener();
     };
     try { emit("started", job.snapshot); }
@@ -73,6 +74,7 @@ export class JobManager {
         catch { job.snapshot.status = "failed"; job.snapshot.error = "Job event persistence failed."; }
         if (job.snapshot.background) this.notifications.push(structuredClone(job.snapshot));
         job.resolveDone();
+        // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while this loop runs, so the set is snapshotted.
         for (const listener of [...job.listeners]) listener();
       }
     })();
@@ -95,6 +97,7 @@ export class JobManager {
       const event: JobEvent = { seq: job.nextSeq++, jobId: id, kind: job.snapshot.kind, type: "background", time: Date.now(), data: { background: true }, truncated: false };
       job.events.push(event); if (job.events.length > JOB_LIMITS.events) job.events.shift(); job.snapshot.lastSeq = event.seq;
       this.onEvent?.(structuredClone(event));
+      // oxlint-disable-next-line unicorn/no-useless-spread -- a listener may unsubscribe while this loop runs, so the set is snapshotted.
       for (const listener of [...job.listeners]) listener();
     }
     return structuredClone(job.snapshot);

@@ -743,8 +743,14 @@ export function ProviderEditorPanel({
                 value={modelQuery}
                 onChange={event => setModelQuery(event.target.value)}
                 placeholder={t('providers.modelSearch')}
-                className="h-8 pl-8 text-xs"
+                aria-label={t('providers.modelSearch')}
+                className={cn('h-8 pl-8 text-xs', modelQuery.trim() && 'pr-16')}
               />
+              {modelQuery.trim() ? (
+                <span className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] text-muted-foreground tabular-nums">
+                  {t('providers.modelSearchCount', { matched: filteredModelEntries.length, total: models.length })}
+                </span>
+              ) : null}
             </div>
           ) : null}
 
@@ -752,8 +758,14 @@ export function ProviderEditorPanel({
             <p className="rounded-lg border border-dashed py-6 text-center text-xs text-muted-foreground">
               {t('providers.noModelsYet')}
             </p>
+          ) : filteredModelEntries.length === 0 ? (
+            <p className="rounded-lg border border-dashed py-6 text-center text-xs text-muted-foreground">
+              {t('providers.modelSearchEmpty')}
+            </p>
           ) : (
-            <div className="space-y-2">
+            // A long catalog scrolls inside this box so the search field above
+            // stays visible instead of being pushed off the panel.
+            <div className="max-h-[min(60vh,34rem)] space-y-2 overflow-y-auto pr-1">
               {filteredModelEntries.map(({ model, index }) => {
                 const isExpanded = expandedModels.has(index)
                 const customized = hasCustomModelLimits(model)

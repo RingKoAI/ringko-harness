@@ -1,8 +1,16 @@
 // MCP transports: stdio, legacy HTTP+SSE, and Streamable HTTP.
+import { spawnSync } from "node:child_process";
 import { writeDiagnostic } from "@ringko-ai/config";
 const MAX_RPC_RESPONSE_BYTES = 1024 * 1024;
 const HTTP_TIMEOUT_MS = 30_000;
-const STDIO_SHUTDOWN_GRACE_MS = 1_000;
+/** Time a stdio server gets to exit on its own after stdin closes. */
+const STDIO_STDIN_GRACE_MS = 300;
+/** Time a POSIX stdio server gets to exit after SIGTERM. */
+const STDIO_TERM_GRACE_MS = 1_000;
+/** Time to wait after forcing a stdio process tree down. */
+const STDIO_KILL_WAIT_MS = 1_000;
+const WINDOWS_TREE_KILL_TIMEOUT_MS = 5_000;
+const IS_WINDOWS = process.platform === "win32";
 
 async function boundedResponse(response: Response): Promise<string> {
   const reader = response.body?.getReader();
@@ -84,6 +92,109 @@ async function readSse(
 
 /** stdio transport: newline-delimited JSON-RPC over a child process. */
 export type ProcessWrapper = (executable: string, args: readonly string[], cwd: string, environment?: Record<string, string>) => { executable: string; args: string[]; cwd: string; env?: NodeJS.ProcessEnv };
+
+/** Live stdio roots that an abrupt process exit must take down with it. */
+const activeStdioPids = new Set<number>();
+let stdioReaperInstalled = false;
+
+function sleep(ms: number): Promise<void> {
+  // Bun.sleep avoids the node timer path; the test/host event loop keeps it
+  // reliable even while a stdio child holds its pipes open.
+  return Bun.sleep(ms);
+}
+
+/** Whether a process is still addressable. */
+function isAlive(pid: number): boolean {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}
+
+/** Signal a stdio process group, falling back to the child itself. */
+function signalStdio(pid: number, signal: NodeJS.Signals): void {
+  if (!IS_WINDOWS) {
+    try { process.kill(-pid, signal); return; }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ESRCH") writeDiagnostic("mcp.stop", `Could not signal MCP process group: ${String(error)}`);
+    }
+  }
+  try { process.kill(pid, signal); } catch { /* already gone */ }
+}
+
+/**
+ * Forcefully terminate one or more Windows process trees.
+ *
+ * `taskkill /T` can stall for ~10 s in a Bun host after an earlier child has
+ * exited, so enumerate the descendants with CIM and stop them directly.
+ * @returns whether the PowerShell pass finished.
+ */
+function killWindowsTrees(pids: readonly number[]): boolean {
+  const roots = [...new Set(pids.filter(pid => Number.isInteger(pid) && pid > 0))];
+  if (!IS_WINDOWS || roots.length === 0) return false;
+  const script = [
+    `$roots=@(${roots.join(",")});`,
+    "$all=Get-CimInstance Win32_Process;",
+    "$ids=@($roots); $more=$true;",
+    "while($more){$more=$false; foreach($p in $all){",
+    "if(($ids -contains [int]$p.ParentProcessId) -and -not ($ids -contains [int]$p.ProcessId)){",
+    "$ids += [int]$p.ProcessId; $more=$true }}};",
+    "Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue",
+  ].join(" ");
+  try {
+    const result = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      stdio: "pipe",
+      windowsHide: true,
+      timeout: WINDOWS_TREE_KILL_TIMEOUT_MS,
+    });
+    if (result.status === 0) return true;
+    writeDiagnostic("mcp.stop", `PowerShell tree kill exited ${String(result.status)}; falling back to taskkill.`);
+  } catch (error) {
+    writeDiagnostic("mcp.stop", `PowerShell tree kill failed: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  for (const pid of roots) {
+    try {
+      // Last resort: slower, but still covers the tree when PowerShell is absent.
+      spawnSync("taskkill.exe", ["/PID", String(pid), "/T", "/F"], {
+        stdio: "ignore",
+        windowsHide: true,
+        timeout: WINDOWS_TREE_KILL_TIMEOUT_MS,
+      });
+    } catch { /* best effort */ }
+    try { process.kill(pid, "SIGKILL"); } catch { /* already gone */ }
+  }
+  return false;
+}
+
+function killWindowsTree(pid: number): boolean {
+  return killWindowsTrees([pid]);
+}
+
+function reapStdioProcesses(): void {
+  const pids = [...activeStdioPids];
+  activeStdioPids.clear();
+  if (IS_WINDOWS) killWindowsTrees(pids);
+  else for (const pid of pids) signalStdio(pid, "SIGKILL");
+}
+
+function trackStdioProcess(pid: number): void {
+  activeStdioPids.add(pid);
+  if (stdioReaperInstalled) return;
+  stdioReaperInstalled = true;
+  // `exit` only allows synchronous work; the tree kill prevents npx/node
+  // grandchildren from surviving a normal backend exit or timeout.
+  process.once("exit", reapStdioProcesses);
+}
+
+function untrackStdioProcess(pid: number): void {
+  activeStdioPids.delete(pid);
+}
+
+/** Wait for a child to exit, returning false when the grace period elapses. */
+async function waitForExit(exited: Promise<number>, ms: number): Promise<boolean> {
+  return Promise.race([
+    exited.then(() => true, () => true),
+    sleep(ms).then(() => false),
+  ]);
+}
+
 export function createStdioTransport(options: {
   command: string;
   args?: string[];
@@ -101,6 +212,8 @@ export function createStdioTransport(options: {
     stderr: "pipe",
     detached: process.platform !== "win32",
   });
+  const pid = proc.pid;
+  trackStdioProcess(pid);
   const stderrReader = proc.stderr.getReader();
   const stderrTask = (async () => {
     const reader = stderrReader;
@@ -120,7 +233,10 @@ export function createStdioTransport(options: {
   let handler: ((message: JsonRpcMessage) => void) | undefined;
   let closeHandler: ((error: Error) => void) | undefined;
   let exitError: Error | undefined;
+  let closing = false;
+  let closePromise: Promise<void> | undefined;
   void proc.exited.then(async code => {
+    untrackStdioProcess(pid);
     await stdoutTask;
     exitError = new Error(`MCP stdio process exited (${code}).`);
     closeHandler?.(exitError);
@@ -149,12 +265,14 @@ export function createStdioTransport(options: {
       }
     } catch (error) {
       writeDiagnostic("mcp.stdout", error instanceof Error ? error.message : String(error));
-      proc.kill();
+      if (IS_WINDOWS) killWindowsTree(pid);
+      else signalStdio(pid, "SIGKILL");
     } finally { reader.releaseLock(); }
   })();
 
   return {
     async send(message) {
+      if (closing) throw new Error("MCP stdio transport is closed.");
       if (exitError) throw exitError;
       proc.stdin.write(`${JSON.stringify(message)}\n`);
       await proc.stdin.flush();
@@ -167,21 +285,43 @@ export function createStdioTransport(options: {
       if (exitError) next(exitError);
     },
     async close() {
-      const stop = (signal: "SIGTERM" | "SIGKILL") => {
-        if (process.platform !== "win32") {
-          try { process.kill(-proc.pid, signal); return; }
-          catch (error) { if ((error as NodeJS.ErrnoException).code !== "ESRCH") writeDiagnostic("mcp.stop", "Could not signal the MCP process group."); }
+      closePromise ??= (async () => {
+        closing = true;
+        try {
+          // Graceful first: many servers exit on stdin EOF and skip signals.
+          try { proc.stdin.end(); } catch { /* already closed */ }
+          // Stop reading before waiting: pending pipe readers can keep Bun's
+          // timer/exit bookkeeping busy while the child ignores EOF.
+          await stderrReader.cancel().catch(() => {});
+          await stdoutReader.cancel().catch(() => {});
+          await Promise.allSettled([stderrTask, stdoutTask]);
+          const first = await waitForExit(proc.exited, STDIO_STDIN_GRACE_MS);
+          if (!first) {
+            if (IS_WINDOWS) {
+              // Node has no process-group kill on Windows; enumerate the
+              // descendants so npx's cmd/node grandchildren die with it.
+              const killed = killWindowsTree(pid);
+              if (!killed && isAlive(pid)) { try { proc.kill("SIGKILL"); } catch { /* already gone */ } }
+              await waitForExit(proc.exited, STDIO_KILL_WAIT_MS);
+            } else {
+              signalStdio(pid, "SIGTERM");
+              if (!(await waitForExit(proc.exited, STDIO_TERM_GRACE_MS))) {
+                signalStdio(pid, "SIGKILL");
+                await waitForExit(proc.exited, STDIO_KILL_WAIT_MS);
+              }
+            }
+          }
+        } finally {
+          // The leader may already be gone while a detached descendant holds
+          // the group open; the group kill is what prevents that orphan.
+          if (!IS_WINDOWS) signalStdio(pid, "SIGKILL");
+          untrackStdioProcess(pid);
+          await stderrReader.cancel().catch(() => {});
+          await stdoutReader.cancel().catch(() => {});
+          await Promise.allSettled([stderrTask, stdoutTask]);
         }
-        try { proc.kill(signal); } catch { /* already gone */ }
-      };
-      stop("SIGTERM");
-      const force = setTimeout(() => stop("SIGKILL"), STDIO_SHUTDOWN_GRACE_MS);
-      force.unref?.();
-      try { await proc.exited; }
-      finally { clearTimeout(force); if (process.platform !== "win32") stop("SIGKILL"); }
-      await stderrReader.cancel().catch(() => {});
-      await stdoutReader.cancel().catch(() => {});
-      await Promise.all([stderrTask, stdoutTask]);
+      })();
+      return closePromise;
     },
   };
 }

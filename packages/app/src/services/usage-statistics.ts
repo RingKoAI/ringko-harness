@@ -34,6 +34,7 @@ export function parseUsageStatisticsQuery(params: URLSearchParams): UsageStatist
   for (const name of ["provider", "model", "sessionId", "timeZone"] as const) {
     const value = params.get(name);
     if (value === null) continue;
+    // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
     if (!value || value.length > USAGE_STATISTICS_LIMITS.filterCharacters || /[\u0000-\u001f]/.test(value)) throw new TypeError(`Invalid usage ${name}.`);
     result[name] = value;
   }
@@ -195,6 +196,7 @@ export function usageStatistics(loaded: LoadedUsage, workspace: string, query: U
       if (unique.has(id)) { deduplicatedCalls++; continue; }
       const data = event.data as { model?: unknown; kind?: unknown };
       const model = typeof data.model === "string" && data.model.length > 0 && data.model.length <= USAGE_STATISTICS_LIMITS.filterCharacters
+        // oxlint-disable-next-line no-control-regex -- rejecting control characters is the point of the check.
         && !/[\u0000-\u001f]/.test(data.model) ? data.model : null;
       const slash = model?.indexOf("/") ?? -1;
       unique.set(id, { event, request: {

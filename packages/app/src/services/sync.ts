@@ -8,6 +8,7 @@ export class SyncManager {
   private readonly subscribers = new Set<{ send(notice: SyncNotice): void; close(): void }>();
   publish(kind: SyncNotice["kind"], sessionId?: string): void {
     const notice: SyncNotice = { instance: this.instance, revision: ++this.revision, kind, ...(sessionId ? { sessionId } : {}) };
+    // oxlint-disable-next-line unicorn/no-useless-spread -- send() may unsubscribe while this loop runs, so the set is snapshotted.
     for (const subscriber of [...this.subscribers]) subscriber.send(notice);
   }
   stream(signal: AbortSignal): Response {
@@ -40,5 +41,8 @@ export class SyncManager {
     }, { highWaterMark: SYNC_LIMITS.queuedBytes, size: chunk => chunk?.byteLength ?? 0 });
     return new Response(stream, { headers: { "content-type": "text/event-stream", "cache-control": "no-store", "x-accel-buffering": "no" } });
   }
-  close(): void { for (const subscriber of [...this.subscribers]) subscriber.close(); }
+  close(): void {
+    // oxlint-disable-next-line unicorn/no-useless-spread -- close() unregisters each subscriber, so the set is snapshotted.
+    for (const subscriber of [...this.subscribers]) subscriber.close();
+  }
 }

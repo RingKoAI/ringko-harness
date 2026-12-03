@@ -106,7 +106,10 @@ it("withdraws deleted rules and blocks provider requests on oversized replacemen
   let calls = 0;
   const managed = runtime.createAgent({}, { model: async request => {
     calls++;
-    expect(rules(request.messages)).toHaveLength(calls === 1 ? 1 : 0);
+    const blocks = rules(request.messages);
+    expect(blocks).toHaveLength(1);
+    if (calls === 1) expect(blocks[0].content).toContain("Initial rules");
+    else expect(blocks[0].content).not.toContain("Initial rules");
     return { content: "done", toolCalls: [] };
   } });
   try {

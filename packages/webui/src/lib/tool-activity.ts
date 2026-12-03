@@ -1,8 +1,12 @@
 import type { ServerMessage } from '@/api'
 import { transcriptTurns, toolActivityKind, type ToolActivityKind, type TranscriptTurn } from '@ringko-ai/client'
+import type { useI18n } from '@/i18n'
 import { editDiff } from './edit-diff'
 export { toolActivityKind }
 export type { ToolActivityKind }
+
+/** Translator signature used by the tool-result summary. */
+export type Translate = ReturnType<typeof useI18n>['t']
 
 /** Link results to the most recent unresolved call, preserving message indices for branching. */
 export function matchToolResults(messages: readonly ServerMessage[]) {
@@ -92,4 +96,20 @@ export function toolCallTarget(input: unknown): string | undefined {
     if (typeof args[key] === 'string' && args[key]) return args[key].replace(/\s+/g, ' ').slice(0, 120)
   }
   return undefined
+}
+
+/** One-line summary for a tool result; glob/grep collapse to their match count. */
+export function toolSummary(t: Translate, name: string | undefined, content: string): string {
+  if (name === 'glob' || name === 'grep') {
+    try {
+      const parsed = JSON.parse(content) as { matches?: unknown[] }
+      if (Array.isArray(parsed.matches)) {
+        return t(name === 'glob' ? 'message.files' : 'message.matches', { count: parsed.matches.length })
+      }
+    } catch {
+      // Not JSON; fall through to the first line.
+    }
+  }
+  const first = content.split('\n')[0] ?? ''
+  return first.length > 80 ? `${first.slice(0, 80)}…` : first
 }

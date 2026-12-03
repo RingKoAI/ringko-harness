@@ -381,7 +381,7 @@ export function createRingKo(config: RingKoConfig): RingKo {
     ratio: 0.8,
     keepRecent: 6,
     margin: 2000,
-    ...(config.compaction ?? {}),
+    ...config.compaction,
   };
   const summarizer: ModelClient = trackModel(config.smallModel ?? config.model, config.smallModel ? undefined : config.modelId, "compaction");
   const instructionContext = new InstructionContext(config.instructions, config.resolveInstructions);

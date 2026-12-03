@@ -379,7 +379,7 @@ function providerOptionsFor(options: AiSdkModelOptions): { providerOptions?: Pro
   const merged: ProviderOptions = {};
   for (const source of [reasoningOptions(options).providerOptions, cacheOptions(options).providerOptions]) {
     if (!source) continue;
-    for (const [provider, values] of Object.entries(source)) merged[provider] = { ...(merged[provider] ?? {}), ...values };
+    for (const [provider, values] of Object.entries(source)) merged[provider] = { ...merged[provider], ...values };
   }
   return Object.keys(merged).length > 0 ? { providerOptions: merged } : {};
 }

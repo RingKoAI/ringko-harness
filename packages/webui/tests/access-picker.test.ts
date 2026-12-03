@@ -1,5 +1,5 @@
 import { expect, it } from 'bun:test'
-import { requiresFullAccessConfirmation } from '../src/components/access-picker'
+import { requiresFullAccessConfirmation } from '../src/lib/access-mode'
 
 it('requires a second confirmation only when entering full access', () => {
   expect(requiresFullAccessConfirmation('approval', 'full')).toBe(true)
