@@ -51,5 +51,9 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-windows
-          path: packages/rkh-desktop/dist/installers/*
+          # Only the finished installers: the unpacked build tree is large and
+          # must not travel to the release job.
+          path: |
+            packages/rkh-desktop/dist/installers/*.exe
+            !packages/rkh-desktop/dist/installers/*.__uninstaller.exe
           if-no-files-found: error

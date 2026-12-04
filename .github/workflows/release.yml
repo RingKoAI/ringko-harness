@@ -392,6 +392,9 @@ jobs:
           shopt -s nullglob
           count=0
           for installer in "$RUNNER_TEMP"/release-artifacts/desktop-*/*; do
+            # An older run may still carry unpacked directories; only files are
+            # release assets.
+            [ -f "$installer" ] || continue
             test -s "$installer"
             cp "$installer" "$RUNNER_TEMP/release-assets/"
             count=$((count + 1))

@@ -46,5 +46,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-linux-x64
-          path: packages/rkh-desktop/dist/installers/*
+          # Only the finished AppImage: linux-unpacked is large and must not
+          # travel to the release job.
+          path: packages/rkh-desktop/dist/installers/*.AppImage
           if-no-files-found: error

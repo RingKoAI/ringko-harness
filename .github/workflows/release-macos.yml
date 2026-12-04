@@ -61,5 +61,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-macos-${{ matrix.arch }}
-          path: packages/rkh-desktop/dist/installers/*
+          # Only the finished images: the .app tree is large and must not travel
+          # to the release job.
+          path: packages/rkh-desktop/dist/installers/*.dmg
           if-no-files-found: error
